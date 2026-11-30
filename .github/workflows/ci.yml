@@ -18,7 +18,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 1
 
     env:
       GAMEHUB_DB_PATH: ${{ github.workspace }}/gamehub.duckdb
@@ -26,6 +26,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Simulate long-running process
+        run: sleep 120
 
       - name: Set up Python
         uses: actions/setup-python@v5
