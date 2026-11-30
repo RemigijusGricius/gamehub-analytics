@@ -110,28 +110,24 @@ jobs:
             --project-dir gamehub_dbt \
             --profiles-dir gamehub_dbt \
             --profile gamehub_dbt
+      - name: Export Gold tables
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python scripts/export_gold.py
 
       - name: Export Gold tables
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: python scripts/export_gold.py
 
-      - name: Publish Gold artifacts
+      - name: Upload validated delivery files
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: gamehub-gold-tables
-          path: data/exports/*.parquet
+          name: validated-delivery-files
+          path: |
+            data/exports/*.parquet
+            gamehub_dbt/target/manifest.json
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish dbt state manifest
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: dbt-state-manifest
-          path: gamehub_dbt/target/manifest.json
-          if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
 
       - name: Publish dbt diagnostic artifacts
         if: always()
@@ -145,3 +141,47 @@ jobs:
             gamehub_dbt/logs/dbt.log
           if-no-files-found: warn
           retention-days: 14
+
+
+  deliver:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Download validated delivery files
+        uses: actions/download-artifact@v4
+        with:
+          name: validated-delivery-files
+          path: delivery
+
+      - name: Verify delivery files
+        run: |
+          echo "Checking delivery files..."
+          ls -R delivery
+
+          test -f delivery/gamehub_dbt/target/manifest.json
+
+          if ! compgen -G "delivery/data/exports/*.parquet" > /dev/null; then
+            echo "No Gold Parquet files found."
+            exit 1
+          fi
+
+          echo "Required delivery files found."
+
+      - name: Publish Gold artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gamehub-gold-tables
+          path: delivery/data/exports/*.parquet
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish dbt state manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-state-manifest
+          path: delivery/gamehub_dbt/target/manifest.json
+          if-no-files-found: error
+          retention-days: 30
