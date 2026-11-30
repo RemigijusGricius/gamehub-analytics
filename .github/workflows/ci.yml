@@ -18,7 +18,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 10
 
     env:
       GAMEHUB_DB_PATH: ${{ github.workspace }}/gamehub.duckdb
