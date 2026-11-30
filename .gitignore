@@ -35,3 +35,6 @@ data/exports/
 
 # Power BI temporary files
 *.pbit.cache
+
+# Local dbt state comparison artifacts
+dbt_state/
