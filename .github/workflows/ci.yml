@@ -46,7 +46,7 @@ jobs:
 
       - name: Prepare dbt profile
         run: cp gamehub_dbt/profiles.ci.yml gamehub_dbt/profiles.yml
-        
+
       - name: Install dbt packages
         working-directory: gamehub_dbt
         run: dbt deps
@@ -95,7 +95,6 @@ jobs:
             --profiles-dir gamehub_dbt \
             --profile gamehub_dbt
 
-
       - name: Prepare incremental model schema
         run: |
           dbt run \
@@ -133,3 +132,16 @@ jobs:
           path: gamehub_dbt/target/manifest.json
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish dbt diagnostic artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-diagnostics
+          path: |
+            gamehub_dbt/target/manifest.json
+            gamehub_dbt/target/run_results.json
+            gamehub_dbt/target/sources.json
+            gamehub_dbt/logs/dbt.log
+          if-no-files-found: warn
+          retention-days: 14
