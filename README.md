@@ -823,3 +823,83 @@ All existing data tests and unit tests were preserved.
 
 Contracts are enforced during model execution and therefore
 require no additional CI/CD command beyond the existing dbt build.
+
+
+## Advanced CI/CD
+
+The project implements an automated CI/CD pipeline using GitHub Actions,
+with separate validation and delivery jobs.
+
+### Continuous Integration
+
+Every pull request targeting the main branch triggers automated validation:
+
+- Python dependency installation with pip caching.
+- Bronze data ingestion and verification.
+- Automated dbt state comparison against the latest successful main manifest.
+- Source freshness validation.
+- Incremental model schema preparation.
+- Full dbt model build.
+- Model contract enforcement.
+- Data and unit testing.
+- Diagnostic artifact publication.
+
+Branch protection requires successful validation before merging into main.
+
+### Continuous Delivery
+
+After changes are merged into main, the workflow executes two dependent jobs:
+
+1. `validate` — builds and tests the data pipeline, exports Gold tables
+   to Parquet, and uploads validated delivery files.
+2. `deliver` — downloads the validated files, verifies their availability,
+   and publishes the final Gold artifacts and dbt state manifest.
+
+The delivery job runs only after successful validation on main.
+
+### Execution Controls
+
+- Dependency caching based on Python version and requirements.txt.
+- Concurrency control cancels outdated pull request executions.
+- Validation job timeout: 10 minutes.
+- Delivery job timeout: 5 minutes.
+- Restricted workflow permissions.
+- Diagnostic artifact publication following successful or failed executions,
+  when the runner remains available.
+
+### Artifact Management
+
+| Artifact | Retention | Purpose |
+|---|---|---|
+| validated-delivery-files | 1 day | Cross-job file transfer |
+| dbt-diagnostics | 14 days | Troubleshooting and execution analysis |
+| gamehub-gold-tables | 30 days | Validated analytics outputs |
+| dbt-state-manifest | 30 days | Baseline for future state comparisons |
+
+### dbt State Management
+
+The pipeline retrieves the manifest from the latest successful main
+workflow and uses `state:modified+` to identify modified models and
+their downstream dependencies.
+
+If the baseline artifact is unavailable, the pipeline continues with
+full validation.
+
+Full builds are intentionally retained because GitHub Actions uses
+a temporary DuckDB database without persistent production relations.
+
+### Architecture
+
+Feature branch → Pull request → CI validation → Protected main branch
+→ Full validation → Artifact transfer → Delivery → Gold artifacts
+
+### Current Limitations
+
+- Delivery publishes validated artifacts rather than deploying to a
+  persistent production database.
+- State comparison identifies affected models but does not restrict
+  the build to modified models.
+- Delivery verification checks file availability rather than complete
+  dataset reconciliation.
+- Diagnostic artifact publication is not guaranteed after runner
+  termination or job timeout.
