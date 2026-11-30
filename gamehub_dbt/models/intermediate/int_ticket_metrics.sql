@@ -14,7 +14,7 @@ select
 
     round(
         date_diff('minute', created_at, agent_first_response_at) / 60.0,
-        2
+        3
     ) as first_response_hours,
 
     round(
