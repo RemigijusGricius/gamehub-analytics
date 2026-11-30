@@ -5,6 +5,5 @@ select
 customer_id,
 signup_at,
 country,
-acquisition_channel,
-non_existing_column
+acquisition_channel
 from {{ ref('stg_customers') }}
