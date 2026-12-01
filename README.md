@@ -903,3 +903,23 @@ Feature branch → Pull request → CI validation → Protected main branch
   dataset reconciliation.
 - Diagnostic artifact publication is not guaranteed after runner
   termination or job timeout.
+
+  ### Gold Export Validation
+
+Before publishing Gold Parquet artifacts, the pipeline
+validates all expected exports against their source
+DuckDB tables.
+
+Validation includes:
+- Expected Parquet file existence.
+- Parquet readability.
+- Source and export row count reconciliation.
+- Non-empty Gold tables.
+
+The validation script reuses the export configuration
+to avoid maintaining duplicate table definitions.
+
+If validation fails, artifact delivery is blocked.
+
+Local testing includes successful validation, missing
+export files and intentional row count mismatches.
