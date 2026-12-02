@@ -14,6 +14,8 @@ COPY gamehub_dbt/ ./gamehub_dbt/
 
 RUN cp gamehub_dbt/profiles.ci.yml gamehub_dbt/profiles.yml
 
+RUN dbt deps --project-dir gamehub_dbt --profiles-dir gamehub_dbt
+
 RUN mkdir -p /storage/raw /storage/exports
 
 CMD ["dbt", "--version"]

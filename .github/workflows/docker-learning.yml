@@ -98,3 +98,59 @@ jobs:
 
       - name: Inspect Docker volumes
         run: docker volume ls
+
+      - name: Check source freshness
+        run: |
+          docker run --rm \
+            -v gamehub-db:/storage \
+            gamehub:v1 \
+            dbt source freshness \
+              --project-dir gamehub_dbt \
+              --profiles-dir gamehub_dbt
+
+      - name: Prepare incremental model schema
+        run: |
+          docker run --rm \
+            -v gamehub-db:/storage \
+            gamehub:v1 \
+            dbt run \
+              --select +fct_tickets \
+              --empty \
+              --project-dir gamehub_dbt \
+              --profiles-dir gamehub_dbt
+
+      - name: Build and test dbt models
+        run: |
+          docker run --rm \
+            -v gamehub-db:/storage \
+            gamehub:v1 \
+            dbt build \
+              --project-dir gamehub_dbt \
+              --profiles-dir gamehub_dbt
+
+      - name: Export Gold tables
+        run: |
+          docker run --rm \
+            -v gamehub-db:/storage \
+            -v "$PWD/data/exports:/storage/exports" \
+            gamehub:v1 \
+            python scripts/export_gold.py
+
+      - name: Validate Gold exports
+        run: |
+          docker run --rm \
+            -v gamehub-db:/storage \
+            -v "$PWD/data/exports:/storage/exports:ro" \
+            gamehub:v1 \
+            python scripts/validate_gold_exports.py
+
+      - name: Inspect exported files
+        run: ls -lh data/exports
+
+      - name: Upload Docker pipeline outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-gamehub-gold
+          path: data/exports/*.parquet
+          if-no-files-found: error
+          retention-days: 7
