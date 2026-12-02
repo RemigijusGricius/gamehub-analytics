@@ -1,0 +1,30 @@
+name: Docker Learning
+
+on:
+  push:
+    branches:
+      - feature/docker-learning
+
+jobs:
+  docker-practice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check Docker version
+        run: docker --version
+
+      - name: Pull Docker image
+        run: docker pull hello-world
+
+      - name: List Docker images
+        run: docker images
+
+      - name: Run first container
+        run: docker run hello-world
+
+      - name: List running containers
+        run: docker ps
+
+      - name: List all containers
+        run: docker ps -a
