@@ -39,3 +39,30 @@ jobs:
 
       - name: Inspect image size
         run: docker images gamehub:v1
+
+      - name: Verify default environment
+        run: |
+          docker run --rm gamehub:v1 \
+            python -c "import os; print(os.getenv('GAMEHUB_ENV'))"
+
+      - name: Override environment
+        run: |
+          docker run --rm -e GAMEHUB_ENV=prod gamehub:v1 \
+            python -c "import os; print(os.getenv('GAMEHUB_ENV'))"
+
+      - name: Verify original default
+        run: |
+          docker run --rm gamehub:v1 \
+            python -c "import os; print(os.getenv('GAMEHUB_ENV'))"
+
+      - name: Verify GameHub default configuration
+        run: |
+          docker run --rm gamehub:v1 \
+            python -c "import sys; sys.path.insert(0, '/app/scripts'); from config import DB_PATH, RAW_DIR, OUTPUT_DIR; print(DB_PATH, RAW_DIR, OUTPUT_DIR, sep='\n')"
+
+      - name: Verify configuration override
+        run: |
+          docker run --rm \
+            -e GAMEHUB_DB_PATH=/storage/test.duckdb \
+            gamehub:v1 \
+            python -c "import sys; sys.path.insert(0, '/app/scripts'); from config import DB_PATH; print(DB_PATH)"
