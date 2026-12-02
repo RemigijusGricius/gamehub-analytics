@@ -11,146 +11,51 @@ jobs:
     timeout-minutes: 10
 
     steps:
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify Docker Compose
+        run: docker compose version
+
+      - name: Validate Compose configuration
+        run: docker compose config
+
       - name: Build GameHub image
-        run: docker build -t gamehub:v1 .
-
-      - name: List Docker images
-        run: docker images
-
-      - name: Verify Python
-        run: docker run --rm gamehub:v1 python --version
-
-      - name: Verify dbt
-        run: docker run --rm gamehub:v1
-
-      - name: Verify DuckDB
-        run: |
-          docker run --rm gamehub:v1 \
-            python -c "import duckdb; print(duckdb.__version__)"
-
-      - name: Verify project files
-        run: |
-          docker run --rm gamehub:v1 ls -la /app
-          docker run --rm gamehub:v1 ls -la /app/scripts
-          docker run --rm gamehub:v1 ls -la /app/gamehub_dbt
-
-      - name: Inspect image size
-        run: docker images gamehub:v1
-
-      - name: Verify default environment
-        run: |
-          docker run --rm gamehub:v1 \
-            python -c "import os; print(os.getenv('GAMEHUB_ENV'))"
-
-      - name: Override environment
-        run: |
-          docker run --rm -e GAMEHUB_ENV=prod gamehub:v1 \
-            python -c "import os; print(os.getenv('GAMEHUB_ENV'))"
-
-      - name: Verify original default
-        run: |
-          docker run --rm gamehub:v1 \
-            python -c "import os; print(os.getenv('GAMEHUB_ENV'))"
-
-      - name: Verify GameHub default configuration
-        run: |
-          docker run --rm gamehub:v1 \
-            python -c "import sys; sys.path.insert(0, '/app/scripts'); from config import DB_PATH, RAW_DIR, OUTPUT_DIR; print(DB_PATH, RAW_DIR, OUTPUT_DIR, sep='\n')"
-
-      - name: Verify configuration override
-        run: |
-          docker run --rm \
-            -e GAMEHUB_DB_PATH=/storage/test.duckdb \
-            gamehub:v1 \
-            python -c "import sys; sys.path.insert(0, '/app/scripts'); from config import DB_PATH; print(DB_PATH)"
-
-      - name: Create persistent database volume
-        run: docker volume create gamehub-db
+        run: docker compose build bronze
 
       - name: Prepare export directory
         run: mkdir -p data/exports
 
       - name: Execute Bronze ingestion
-        run: |
-          docker run --rm \
-            -v gamehub-db:/storage \
-            -v "$PWD/data/raw:/storage/raw:ro" \
-            gamehub:v1 \
-            python scripts/ingest_bronze.py
+        run: docker compose run --rm bronze
 
-      - name: Verify persistent database
-        run: |
-          docker run --rm \
-            -v gamehub-db:/storage \
-            gamehub:v1 \
-            python -c "import duckdb; con = duckdb.connect('/storage/gamehub.duckdb', read_only=True); print(con.execute('SELECT COUNT(*) FROM bronze.tickets').fetchall()); con.close()"
-
-      - name: Execute Bronze ingestion again
-        run: |
-          docker run --rm \
-            -v gamehub-db:/storage \
-            -v "$PWD/data/raw:/storage/raw:ro" \
-            gamehub:v1 \
-            python scripts/ingest_bronze.py
-
-      - name: Inspect Docker volumes
-        run: docker volume ls
+      - name: Verify ingestion idempotency
+        run: docker compose run --rm bronze
 
       - name: Check source freshness
-        run: |
-          docker run --rm \
-            -v gamehub-db:/storage \
-            gamehub:v1 \
-            dbt source freshness \
-              --project-dir gamehub_dbt \
-              --profiles-dir gamehub_dbt
+        run: docker compose run --rm freshness
 
       - name: Prepare incremental model schema
-        run: |
-          docker run --rm \
-            -v gamehub-db:/storage \
-            gamehub:v1 \
-            dbt run \
-              --select +fct_tickets \
-              --empty \
-              --project-dir gamehub_dbt \
-              --profiles-dir gamehub_dbt
+        run: docker compose run --rm prepare-ci
 
       - name: Build and test dbt models
-        run: |
-          docker run --rm \
-            -v gamehub-db:/storage \
-            gamehub:v1 \
-            dbt build \
-              --project-dir gamehub_dbt \
-              --profiles-dir gamehub_dbt
+        run: docker compose run --rm transform
 
       - name: Export Gold tables
-        run: |
-          docker run --rm \
-            -v gamehub-db:/storage \
-            -v "$PWD/data/exports:/storage/exports" \
-            gamehub:v1 \
-            python scripts/export_gold.py
+        run: docker compose run --rm export
 
       - name: Validate Gold exports
-        run: |
-          docker run --rm \
-            -v gamehub-db:/storage \
-            -v "$PWD/data/exports:/storage/exports:ro" \
-            gamehub:v1 \
-            python scripts/validate_gold_exports.py
+        run: docker compose run --rm validate
 
-      - name: Inspect exported files
-        run: ls -lh data/exports
-
-      - name: Upload Docker pipeline outputs
+      - name: Upload Gold artifacts
         uses: actions/upload-artifact@v4
         with:
           name: docker-gamehub-gold
           path: data/exports/*.parquet
           if-no-files-found: error
           retention-days: 7
+
+      - name: Clean up Docker resources
+        if: always()
+        run: docker compose down -v
