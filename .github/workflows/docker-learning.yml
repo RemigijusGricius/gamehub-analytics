@@ -8,23 +8,30 @@ on:
 jobs:
   docker-practice:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
-      - name: Check Docker version
-        run: docker --version
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Pull Docker image
-        run: docker pull hello-world
+      - name: Build custom Docker image
+        run: docker build -f Dockerfile.learning -t gamehub-learning:v1 .
 
       - name: List Docker images
         run: docker images
 
-      - name: Run first container
-        run: docker run hello-world
+      - name: Run default command
+        run: docker run --rm gamehub-learning:v1
 
-      - name: List running containers
-        run: docker ps
+      - name: Verify DuckDB installation
+        run: |
+          docker run --rm gamehub-learning:v1 \
+            python -c "import duckdb; print(duckdb.__version__)"
 
-      - name: List all containers
+      - name: Execute SQL inside container
+        run: |
+          docker run --rm gamehub-learning:v1 \
+            python -c "import duckdb; print(duckdb.sql('SELECT 10 + 20').fetchall())"
+
+      - name: List remaining containers
         run: docker ps -a
