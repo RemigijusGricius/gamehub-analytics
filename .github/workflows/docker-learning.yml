@@ -66,3 +66,35 @@ jobs:
             -e GAMEHUB_DB_PATH=/storage/test.duckdb \
             gamehub:v1 \
             python -c "import sys; sys.path.insert(0, '/app/scripts'); from config import DB_PATH; print(DB_PATH)"
+
+      - name: Create persistent database volume
+        run: docker volume create gamehub-db
+
+      - name: Prepare export directory
+        run: mkdir -p data/exports
+
+      - name: Execute Bronze ingestion
+        run: |
+          docker run --rm \
+            -v gamehub-db:/storage \
+            -v "$PWD/data/raw:/storage/raw:ro" \
+            gamehub:v1 \
+            python scripts/ingest_bronze.py
+
+      - name: Verify persistent database
+        run: |
+          docker run --rm \
+            -v gamehub-db:/storage \
+            gamehub:v1 \
+            python -c "import duckdb; con = duckdb.connect('/storage/gamehub.duckdb', read_only=True); print(con.execute('SELECT COUNT(*) FROM bronze.tickets').fetchall()); con.close()"
+
+      - name: Execute Bronze ingestion again
+        run: |
+          docker run --rm \
+            -v gamehub-db:/storage \
+            -v "$PWD/data/raw:/storage/raw:ro" \
+            gamehub:v1 \
+            python scripts/ingest_bronze.py
+
+      - name: Inspect Docker volumes
+        run: docker volume ls
