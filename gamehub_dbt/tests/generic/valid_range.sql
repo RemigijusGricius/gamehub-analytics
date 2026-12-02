@@ -22,4 +22,4 @@
         OR {{ column_name }} > {{ max_value }}
     {% endif %}
 
-{%- endtest %}
+{%- endtest %} 
