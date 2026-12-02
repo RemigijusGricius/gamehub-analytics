@@ -14,24 +14,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build custom Docker image
-        run: docker build -f Dockerfile.learning -t gamehub-learning:v1 .
+      - name: Build GameHub image
+        run: docker build -t gamehub:v1 .
 
       - name: List Docker images
         run: docker images
 
-      - name: Run default command
-        run: docker run --rm gamehub-learning:v1
+      - name: Verify Python
+        run: docker run --rm gamehub:v1 python --version
 
-      - name: Verify DuckDB installation
+      - name: Verify dbt
+        run: docker run --rm gamehub:v1
+
+      - name: Verify DuckDB
         run: |
-          docker run --rm gamehub-learning:v1 \
+          docker run --rm gamehub:v1 \
             python -c "import duckdb; print(duckdb.__version__)"
 
-      - name: Execute SQL inside container
+      - name: Verify project files
         run: |
-          docker run --rm gamehub-learning:v1 \
-            python -c "import duckdb; print(duckdb.sql('SELECT 10 + 20').fetchall())"
+          docker run --rm gamehub:v1 ls -la /app
+          docker run --rm gamehub:v1 ls -la /app/scripts
+          docker run --rm gamehub:v1 ls -la /app/gamehub_dbt
 
-      - name: List remaining containers
-        run: docker ps -a
+      - name: Inspect image size
+        run: docker images gamehub:v1
