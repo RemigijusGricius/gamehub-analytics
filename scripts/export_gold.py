@@ -1,9 +1,6 @@
-
-from pathlib import Path
 import duckdb
 
-DB_PATH = "gamehub.duckdb"
-OUTPUT_DIR = Path("data/exports")
+from config import DB_PATH, OUTPUT_DIR
 
 GOLD_TABLES = [
     "dim_customers",
@@ -15,6 +12,7 @@ GOLD_TABLES = [
     "mart_agent_performance",
     "mart_agent_monthly_performance"
 ]
+
 
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -32,6 +30,7 @@ def main():
             )
 
             print(f"Exported: {output_file}")
+
     finally:
         con.close()
 

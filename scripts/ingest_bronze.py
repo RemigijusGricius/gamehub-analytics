@@ -1,9 +1,10 @@
 
 import duckdb
-from pathlib import Path
 import hashlib
 
-con = duckdb.connect("gamehub.duckdb")
+from config import DB_PATH, RAW_DIR
+
+con = duckdb.connect(DB_PATH)
 
 con.execute("CREATE SCHEMA IF NOT EXISTS bronze")
 
@@ -22,7 +23,13 @@ def calculate_file_hash(file_path):
         return hashlib.sha256(file.read()).hexdigest()
 
 
-csv_files = sorted(Path("data/raw").glob("*.csv"))
+csv_files = sorted(RAW_DIR.glob("*.csv"))
+
+if not csv_files:
+    con.close()
+    raise FileNotFoundError(
+        f"No CSV files found in {RAW_DIR}"
+    )
 
 for file in csv_files:
     table_name = file.stem

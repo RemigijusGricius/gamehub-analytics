@@ -1,0 +1,66 @@
+name: gamehub
+
+x-gamehub: &gamehub
+  image: gamehub:v1
+  environment:
+    GAMEHUB_DB_PATH: /storage/gamehub.duckdb
+    GAMEHUB_RAW_DIR: /storage/raw
+    GAMEHUB_OUTPUT_DIR: /storage/exports
+
+services:
+
+  bronze:
+    <<: *gamehub
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - gamehub-db:/storage
+      - ./data/raw:/storage/raw:ro
+    command: python scripts/ingest_bronze.py
+
+  freshness:
+    <<: *gamehub
+    volumes:
+      - gamehub-db:/storage
+    command: >
+      dbt source freshness
+      --project-dir gamehub_dbt
+      --profiles-dir gamehub_dbt
+
+  prepare-ci:
+    <<: *gamehub
+    volumes:
+      - gamehub-db:/storage
+    command: >
+      dbt run
+      --select +fct_tickets
+      --empty
+      --project-dir gamehub_dbt
+      --profiles-dir gamehub_dbt
+
+  transform:
+    <<: *gamehub
+    volumes:
+      - gamehub-db:/storage
+    command: >
+      dbt build
+      --project-dir gamehub_dbt
+      --profiles-dir gamehub_dbt
+
+  export:
+    <<: *gamehub
+    volumes:
+      - gamehub-db:/storage
+      - ./data/exports:/storage/exports
+    command: python scripts/export_gold.py
+
+  validate:
+    <<: *gamehub
+    volumes:
+      - gamehub-db:/storage
+      - ./data/exports:/storage/exports:ro
+    command: python scripts/validate_gold_exports.py
+
+volumes:
+  gamehub-db:

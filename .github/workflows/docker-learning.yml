@@ -1,0 +1,101 @@
+name: Docker Learning
+
+on:
+  push:
+    branches:
+      - feature/docker-learning
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  docker-practice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Docker Compose
+        run: docker compose version
+
+      - name: Validate Compose configuration
+        run: docker compose config
+
+      - name: Build GameHub image
+        run: docker compose build bronze
+
+      - name: Prepare export directory
+        run: mkdir -p data/exports
+
+      - name: Execute Bronze ingestion
+        run: docker compose run --rm bronze
+
+      - name: Verify ingestion idempotency
+        run: docker compose run --rm bronze
+
+      - name: Check source freshness
+        run: docker compose run --rm freshness
+
+      - name: Prepare incremental model schema
+        run: docker compose run --rm prepare-ci
+
+      - name: Build and test dbt models
+        run: docker compose run --rm transform
+
+      - name: Export Gold tables
+        run: docker compose run --rm export
+
+      - name: Validate Gold exports
+        run: docker compose run --rm validate
+
+      - name: Upload Gold artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-gamehub-gold
+          path: data/exports/*.parquet
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag GameHub image
+        run: |
+          IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}"
+
+          docker tag gamehub:v1 \
+            "$IMAGE_NAME:$GITHUB_SHA"
+
+          docker tag gamehub:v1 \
+            "$IMAGE_NAME:docker-learning"
+
+      - name: Publish GameHub image
+        run: |
+          IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}"
+
+          docker push "$IMAGE_NAME:$GITHUB_SHA"
+
+          docker push "$IMAGE_NAME:docker-learning"
+
+      - name: Verify published image
+        run: |
+          IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}"
+
+          docker rmi "$IMAGE_NAME:$GITHUB_SHA"
+
+          docker pull "$IMAGE_NAME:$GITHUB_SHA"
+
+          docker run --rm "$IMAGE_NAME:$GITHUB_SHA" \
+            dbt --version
+
+      - name: Clean up Docker resources
+        if: always()
+        run: docker compose down -v
